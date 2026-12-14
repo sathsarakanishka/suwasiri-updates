@@ -4,12 +4,14 @@ const path = require("node:path");
 const { Store } = require("./store");
 const { MongoSync } = require("./mongo-sync");
 const { Mailer } = require("./mailer");
+const { WhatsAppDelivery } = require("./whatsapp");
 const { UpdateManager } = require("./updater");
 const { createServer } = require("./server");
 
 let serverInstance;
 let mongo;
 let mailer;
+let whatsapp;
 let updateManager;
 let storeInstance;
 let syncTimer;
@@ -67,9 +69,11 @@ async function createWindow() {
   await store.createDailyBackup();
   mailer = new Mailer(app.getPath("userData"), safeStorage);
   await mailer.init();
+  whatsapp = new WhatsAppDelivery(app.getPath("userData"), safeStorage);
+  await whatsapp.init();
   updateManager = new UpdateManager(app.getPath("userData"), app.isPackaged);
   await updateManager.init();
-  serverInstance = await createServer({ store, mongo, mailer, updater: updateManager });
+  serverInstance = await createServer({ store, mongo, mailer, whatsapp, updater: updateManager });
   syncTimer = setInterval(() => mongo.maintain(store).catch((error) => console.error("MongoDB sync failed:", error.message)), 30_000);
   const window = new BrowserWindow({
     width: 1440, height: 940, minWidth: 1080, minHeight: 700,

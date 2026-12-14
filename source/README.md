@@ -13,13 +13,13 @@ npm install
 npm run dist
 ```
 
-The installer is written to `release/Suwasiri-Ayurveda-Setup-1.4.2.exe`. Use the installer to add the app and its desktop shortcut. `npm run dist:portable` creates a portable executable instead.
+The installer is written to `release/Suwasiri-Ayurveda-Setup-1.4.3.exe`. Use the installer to add the app and its desktop shortcut. `npm run dist:portable` creates a portable executable instead.
 
 ## Upgrade the installed app
 
-Version 1.4.2 improves invoice PDF saving and patient contact verification. PDFs save through a Windows file dialog before WhatsApp opens; the saved file is shown so staff can attach it. The app keeps clinic data in the Windows user-data folder, outside the installation folder, so updates preserve it.
+Version 1.4.3 adds direct WhatsApp bill delivery. From an invoice, staff choose **Send WhatsApp PDF** once; the app creates the invoice PDF, uploads it to Meta and sends it as the document attachment in a template message. No file dialog, manual attachment or WhatsApp chat window is needed. It also records patient permission for WhatsApp invoice messages. Clinic settings and data remain in the Windows user-data folder when the app updates.
 
-The public update feed is the GitHub Releases page for `sathsarakanishka/suwasiri-updates`. The installer checks it automatically when the app opens. Under **Data & backups → Software updates**, an administrator or doctor can use that public repository URL or set another HTTPS feed. Staff can choose **Download update**, then **Restart & install** when the download finishes. Older installations that use the generic updater should enter `https://github.com/sathsarakanishka/suwasiri-updates/releases/latest/download/` as the feed URL once, then check and install 1.4.2; later versions understand the repository URL directly.
+The public update feed is the GitHub Releases page for `sathsarakanishka/suwasiri-updates`. The installer checks it automatically when the app opens. Under **Data & backups → Software updates**, an administrator or doctor can use that public repository URL or set another HTTPS feed. Staff can choose **Download update**, then **Restart & install** when the download finishes. Older installations that use the generic updater should enter `https://github.com/sathsarakanishka/suwasiri-updates/releases/latest/download/` as the feed URL once, then check and install 1.4.3; later versions understand the repository URL directly.
 
 To publish a release, update the version in `package.json` and `package-lock.json`, commit and push, then push a matching `v<version>` tag. The GitHub Actions workflow builds the Windows installer and publishes the installer, blockmap and `latest.yml` to a public GitHub Release. The installer is unsigned; a Windows code-signing certificate is recommended for publisher verification.
 
@@ -36,9 +36,10 @@ To publish a release, update the version in `package.json` and `package-lock.jso
 1. In **Data & backups → Email delivery & verification**, enter the clinic's SMTP host, port, sender address and provider credentials, then choose **Save & test SMTP**. SMTP passwords are encrypted using Windows secure storage. A Gmail account generally needs an app password; for other providers, use the SMTP details from the clinic's email administrator.
 2. Email and phone are optional; registration never waits on verification. If SMTP is available, entering a new email sends a six-digit code. The code confirms automatically when six digits are entered and expires after 10 minutes. If email delivery is unavailable and a phone number is recorded, the app can prepare a WhatsApp code message instead. Staff press **Send** in WhatsApp and enter the code the patient reports. This WhatsApp verification uses the clinic’s logged-in WhatsApp and does not require an SMS gateway.
 3. Open **Bills & payments** and choose **Email bill**. The patient receives an itemized email with the bill as a PDF attachment. The app records the recipient and send time. Editing the patient's email address clears its verified status.
-4. Choose **Download PDF** to save an invoice through the Windows save dialog. **WhatsApp bill** saves the PDF first, opens the chat, and shows the file in File Explorer. Staff attach the file in WhatsApp, then press **Send**; WhatsApp’s chat-link feature cannot attach files automatically.
+4. To send bills automatically in WhatsApp, first create a WhatsApp Business Cloud API app and a permanent system-user access token with messaging permission. In **Data & backups → WhatsApp bill delivery**, enter the phone number ID, token, Graph API version and the approved template name/language. The app encrypts the token in Windows secure storage and tests access to the number.
+5. In WhatsApp Manager, create and get approval for a Utility template with a **Document** header and exactly three body placeholders: `Hello {{1}}, your bill {{2}} from SUWASIRI is ready. Total: {{3}}. The invoice PDF is attached.` Use language `en_US` for the default setting. In the patient profile, record their permission to receive clinic WhatsApp messages and verify their phone number. Then choose **Send WhatsApp PDF** on an invoice; the app uploads and attaches the PDF and submits the message automatically. It stores Meta's message ID and acceptance time. An accepted API request does not guarantee that the recipient's device delivered or displayed it.
 
-Email delivery requires an internet connection and working SMTP access. The feature does not send messages until the clinic configures SMTP.
+Email and WhatsApp delivery require internet access and working clinic accounts. WhatsApp delivery uses the official Business Cloud API; the consumer WhatsApp app and `wa.me` links cannot attach a local PDF automatically. Meta may charge for messages and template eligibility/approval is controlled by Meta.
 
 ## Data, MongoDB and offline use
 
@@ -68,9 +69,9 @@ When a MongoDB connection returns after an outage, the app reconnects and syncs 
 - Medical visit notes, patient-safety review and vital signs restricted to administrators and doctors.
 - Doctor prescriptions with dose, route, frequency, duration and quantity; pharmacy supports partial dispensing, creates medicine-only invoices, and records who dispensed.
 - Medicine batches/lots with supplier, cost, expiry tracking, FEFO stock use, expiry warnings, low usable-stock indicators, stock write-offs and ledger entries. Older stock is migrated into an opening balance lot during upgrade.
-- Itemised invoices with consultation, treatment, medicine, discounts, partial payments, refunds, balances, payment history, voiding and print/email receipts.
+- Itemised invoices with consultation, treatment, medicine, discounts, partial payments, refunds, balances, payment history, voiding, print/email receipts and automatic WhatsApp PDF delivery.
 - Staff account creation, role access, password changes, deactivation and activity log.
-- Optional patient email code or phone verification through a prepared WhatsApp code, SMTP delivery settings, and emailed invoice PDF receipts; invoice PDFs save with a Windows file dialog before WhatsApp handoff.
+- Optional patient email code or phone verification through a prepared WhatsApp code, SMTP delivery settings, emailed invoice PDF receipts and Meta Cloud API WhatsApp delivery of invoice PDFs.
 - Date-range financial reports with payment method/staff, treatment and medicine totals, refunds and CSV export; administrator/doctor audit log.
 - Encrypted local data, automatic daily backups, manual export/restore and optional MongoDB mirrors.
 

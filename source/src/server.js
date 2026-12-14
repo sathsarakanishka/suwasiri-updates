@@ -21,7 +21,7 @@ const WRITE = {
   prescriptions: ["admin", "doctor"], treatmentPlans: ["admin", "doctor"], visits: ["admin", "doctor"], invoices: ["admin", "doctor", "receptionist"]
 };
 const FIELDS = {
-  users: ["name", "username", "role", "active"], patients: ["name", "phone", "email", "gender", "dateOfBirth", "residency", "address", "emergencyContact", "allergies", "medicalConditions", "currentMedications", "consentStatus", "notes", "active"],
+  users: ["name", "username", "role", "active"], patients: ["name", "phone", "email", "gender", "dateOfBirth", "residency", "address", "emergencyContact", "allergies", "medicalConditions", "currentMedications", "consentStatus", "whatsappOptIn", "notes", "active"],
   doctors: ["name", "registrationNo", "phone", "consultationFee", "active"], appointments: ["patientId", "doctorId", "serviceIds", "treatmentPlanId", "dateTime", "status", "notes"],
   services: ["name", "durationMinutes", "localPrice", "foreignMultiplier", "active"], medicines: ["name", "sku", "category", "unit", "sellingPrice", "costPrice", "reorderLevel", "active", "notes"],
   prescriptions: ["patientId", "doctorId", "visitId", "items", "notes"],
@@ -198,7 +198,7 @@ function normalizePrescriptionItems(data, input) {
   });
 }
 
-function createServer({ store, mongo, mailer, updater }) {
+function createServer({ store, mongo, mailer, whatsapp, updater }) {
   const clinic = { name: "SUWASIRI", subtitle: "AYURWEDIK TREATMENT CENTER", tagline: "Natural healing for a healthier tomorrow", phones: ["071 054 4521", "076 667 7779"], currency: "LKR" };
   const emailVerificationCodes = new Map();
   const emailVerificationLimits = new Map();
@@ -228,7 +228,7 @@ function createServer({ store, mongo, mailer, updater }) {
       if (String(input.password || "").length < 10) throw new Error("Set a password with at least 10 characters.");
       record.passwordHash = hashPassword(input.password); record.active = input.active !== false;
     } else if (collection === "patients") {
-      record.name = String(input.name || "").trim(); record.phone = String(input.phone || "").trim(); record.phoneVerified = false; record.phoneVerifiedAt = null; record.email = String(input.email || "").trim().toLowerCase(); record.emailVerified = false; record.emailVerifiedAt = null; record.residency = input.residency === "foreign" ? "foreign" : "local"; record.consentStatus = ["signed", "declined"].includes(input.consentStatus) ? input.consentStatus : "unknown";
+      record.name = String(input.name || "").trim(); record.phone = String(input.phone || "").trim(); record.phoneVerified = false; record.phoneVerifiedAt = null; record.email = String(input.email || "").trim().toLowerCase(); record.emailVerified = false; record.emailVerifiedAt = null; record.residency = input.residency === "foreign" ? "foreign" : "local"; record.consentStatus = ["signed", "declined"].includes(input.consentStatus) ? input.consentStatus : "unknown"; record.whatsappOptIn = input.whatsappOptIn === true; record.whatsappOptInAt = record.whatsappOptIn ? now : null;
       if (!record.name) throw new Error("Patient name is required.");
       if (record.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(record.email)) throw new Error("Enter a valid email address or leave the field blank.");
       normalizePatientSafety(record);
@@ -274,6 +274,7 @@ function createServer({ store, mongo, mailer, updater }) {
         record.statusEvents = [{ status: record.status, at: now, by: user.name }];
       }
       draft[collection].push(record); await audit(draft, user, "created", collection, record.id, record.name || record.patientNo || "");
+      if (collection === "patients" && record.whatsappOptIn) await audit(draft, user, "WhatsApp consent recorded", "patient", record.id, record.phone || "");
     });
     return record;
   }
@@ -289,6 +290,7 @@ function createServer({ store, mongo, mailer, updater }) {
       if (collection === "prescriptions" && record.status !== "issued") throw Object.assign(new Error("A dispensed or cancelled prescription is locked."), { status: 405 });
       const oldPatientEmail = collection === "patients" ? String(record.email || "").trim().toLowerCase() : "";
       const oldPatientPhone = collection === "patients" ? String(record.phone || "").trim() : "";
+      const oldWhatsappOptIn = collection === "patients" && record.whatsappOptIn === true;
       const oldAppointmentStatus = collection === "appointments" ? record.status : "";
       const oldTreatmentPlanId = collection === "appointments" ? record.treatmentPlanId || "" : "";
       for (const field of allowedFields) if (input[field] !== undefined) record[field] = input[field];
@@ -303,6 +305,8 @@ function createServer({ store, mongo, mailer, updater }) {
       if (collection === "patients" && !String(record.name || "").trim()) throw new Error("Patient name is required.");
       if (collection === "patients") {
         record.phone = String(record.phone || "").trim();
+        record.whatsappOptIn = record.whatsappOptIn === true;
+        if (record.whatsappOptIn !== oldWhatsappOptIn) record.whatsappOptInAt = record.whatsappOptIn ? new Date().toISOString() : null;
         if (record.phone !== oldPatientPhone) { record.phoneVerified = false; record.phoneVerifiedAt = null; phoneVerificationCodes.delete(id); phoneVerificationLimits.delete(id); }
         record.email = String(record.email || "").trim().toLowerCase();
         if (record.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(record.email)) throw new Error("Enter a valid email address or leave the field blank.");
@@ -349,6 +353,7 @@ function createServer({ store, mongo, mailer, updater }) {
       if (collection === "visits") validateVitals(record);
       record.updatedAt = new Date().toISOString(); updated = structuredClone(record);
       await audit(draft, user, "updated", collection, id, record.name || record.patientNo || "");
+      if (collection === "patients" && oldWhatsappOptIn !== record.whatsappOptIn) await audit(draft, user, record.whatsappOptIn ? "WhatsApp consent granted" : "WhatsApp consent withdrawn", "patient", id, record.phone || "");
     });
     return updated;
   }
@@ -469,7 +474,7 @@ function createServer({ store, mongo, mailer, updater }) {
       if (req.method === "GET" && url.pathname === "/api/bootstrap") {
         const data = {};
         for (const collection of COLLECTIONS) { if ((READ[collection] || []).includes(user.role)) data[collection] = store.get(collection).sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0)); }
-        return json(res, 200, { user: publicUser(user), data, database: mongo.status() });
+        return json(res, 200, { user: publicUser(user), data, database: mongo.status(), communications: { whatsapp: whatsapp.status() } });
       }
       if (req.method === "GET" && url.pathname === "/api/settings/storage") {
         if (!staffFull(user.role)) return json(res, 403, { error: "Only an administrator or doctor can view database settings." });
@@ -486,6 +491,14 @@ function createServer({ store, mongo, mailer, updater }) {
       if (req.method === "PUT" && url.pathname === "/api/settings/email") {
         if (!staffFull(user.role)) return json(res, 403, { error: "Only an administrator or doctor can configure email." });
         await mailer.save(await bodyJson(req)); await mailer.verify(); return json(res, 200, mailer.status());
+      }
+      if (req.method === "GET" && url.pathname === "/api/settings/whatsapp") {
+        if (!staffFull(user.role)) return json(res, 403, { error: "Only an administrator or doctor can view WhatsApp settings." });
+        return json(res, 200, whatsapp.status());
+      }
+      if (req.method === "PUT" && url.pathname === "/api/settings/whatsapp") {
+        if (!staffFull(user.role)) return json(res, 403, { error: "Only an administrator or doctor can configure WhatsApp." });
+        await whatsapp.save(await bodyJson(req)); await whatsapp.verify(); return json(res, 200, whatsapp.status());
       }
       if (req.method === "GET" && url.pathname === "/api/settings/updates") {
         if (!staffFull(user.role)) return json(res, 403, { error: "Only an administrator or doctor can view update settings." });
@@ -640,6 +653,27 @@ function createServer({ store, mongo, mailer, updater }) {
         const filename = `${String(invoice.invoiceNo || "invoice").replace(/[^a-z0-9._-]/gi, "_")}.pdf`;
         res.writeHead(200, { "Content-Type": "application/pdf", "Content-Length": pdf.length, "Content-Disposition": `attachment; filename="${filename}"`, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
         return res.end(pdf);
+      }
+      if (req.method === "POST" && route[0] === "api" && route[1] === "invoices" && route[3] === "whatsapp" && route.length === 4) {
+        requireRole(user, "invoices", true);
+        const invoiceId = route[2]; const invoice = store.get("invoices").find((row) => row.id === invoiceId);
+        if (!invoice || invoice.status === "void") throw Object.assign(new Error("An active invoice was not found."), { status: 404 });
+        const patient = store.get("patients").find((row) => row.id === invoice.patientId && !row.deletedAt);
+        if (!patient?.phone) throw new Error("Add a WhatsApp phone number to the patient profile first.");
+        if (!patient.phoneVerified) throw new Error("Verify the patient’s phone number before sending their invoice by WhatsApp.");
+        if (!patient.whatsappOptIn) throw new Error("Record the patient’s permission to receive invoices by WhatsApp in their patient profile first.");
+        const recipient = normalizeVerificationPhone(patient.phone);
+        if (!recipient) throw new Error("The patient’s phone number must be a valid Sri Lankan or international number.");
+        const filename = `${String(invoice.invoiceNo || "invoice").replace(/[^a-z0-9._-]/gi, "_")}.pdf`;
+        const pdf = await invoicePdf(invoice, patient, clinic);
+        const delivery = await whatsapp.sendBill({ to: recipient, pdf, filename, patientName: patient.name, invoiceNo: invoice.invoiceNo, total: invoice.total });
+        const sentAt = new Date().toISOString(); const record = { id: randomUUID(), recipient: `+${recipient}`, sentAt, sentBy: user.name, messageId: delivery.messageId, deliveryState: "accepted" };
+        await store.transaction(async (draft) => {
+          const current = draft.invoices.find((row) => row.id === invoiceId); if (!current) throw Object.assign(new Error("Invoice not found."), { status: 404 });
+          current.whatsappDeliveries = current.whatsappDeliveries || []; current.whatsappDeliveries.push(record); current.updatedAt = sentAt;
+          await audit(draft, user, "WhatsApp bill accepted", "invoice", invoiceId, `${invoice.invoiceNo} to +${recipient}`);
+        });
+        return json(res, 200, { sent: true, delivery: record });
       }
       if (req.method === "POST" && route[0] === "api" && route[1] === "invoices" && route[3] === "email" && route.length === 4) {
         requireRole(user, "invoices", true);
