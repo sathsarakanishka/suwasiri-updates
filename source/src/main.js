@@ -1,4 +1,5 @@
-const { app, BrowserWindow, safeStorage, shell } = require("electron");
+const { app, BrowserWindow, dialog, ipcMain, safeStorage, shell } = require("electron");
+const fs = require("node:fs/promises");
 const path = require("node:path");
 const { Store } = require("./store");
 const { MongoSync } = require("./mongo-sync");
@@ -13,7 +14,43 @@ let updateManager;
 let storeInstance;
 let syncTimer;
 let shutdownStarted = false;
+const savedInvoicePdfs = new Set();
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
+
+function assertLocalAppFrame(event) {
+  try {
+    if (!serverInstance?.url || new URL(event.senderFrame.url).origin !== new URL(serverInstance.url).origin) throw new Error();
+  } catch { throw new Error("This action is only available in the Suwasiri desktop app."); }
+}
+
+ipcMain.handle("save-invoice-pdf", async (event, input = {}) => {
+  assertLocalAppFrame(event);
+  const bytes = input.bytes instanceof ArrayBuffer ? Buffer.from(input.bytes) : Buffer.from(input.bytes || []);
+  if (!bytes.length || bytes.length > 20_000_000) throw new Error("The invoice PDF is empty or too large to save.");
+  let fileName = path.basename(String(input.fileName || "invoice.pdf")).replace(/[<>:"/\\|?*\x00-\x1f]/g, "_");
+  if (!fileName.toLowerCase().endsWith(".pdf")) fileName += ".pdf";
+  const window = BrowserWindow.fromWebContents(event.sender);
+  if (!window) throw new Error("The Suwasiri window is no longer available.");
+  const result = await dialog.showSaveDialog(window, {
+    title: "Save invoice PDF",
+    defaultPath: path.join(app.getPath("downloads"), fileName),
+    buttonLabel: "Save PDF",
+    filters: [{ name: "PDF document", extensions: ["pdf"] }]
+  });
+  if (result.canceled || !result.filePath) return { canceled: true };
+  await fs.writeFile(result.filePath, bytes);
+  savedInvoicePdfs.add(path.resolve(result.filePath));
+  return { canceled: false, filePath: result.filePath };
+});
+
+ipcMain.handle("reveal-invoice-pdf", async (event, filePath) => {
+  assertLocalAppFrame(event);
+  const resolved = path.resolve(String(filePath || ""));
+  if (!savedInvoicePdfs.has(resolved)) throw new Error("Save the invoice PDF from this app before revealing it.");
+  await fs.access(resolved);
+  shell.showItemInFolder(resolved);
+  return { revealed: true };
+});
 
 if (!hasSingleInstanceLock) app.quit();
 else app.on("second-instance", () => BrowserWindow.getAllWindows()[0]?.focus());

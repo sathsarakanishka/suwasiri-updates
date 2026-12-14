@@ -56,6 +56,14 @@ function price(value, label) {
   return Math.round(amount * 100) / 100;
 }
 
+function normalizeVerificationPhone(value) {
+  let digits = String(value || "").replace(/\D/g, "");
+  if (digits.startsWith("00")) digits = digits.slice(2);
+  if (digits.startsWith("0")) digits = `94${digits.slice(1)}`;
+  else if (digits.length === 9) digits = `94${digits}`;
+  return /^[1-9]\d{7,14}$/.test(digits) ? digits : "";
+}
+
 function validateVitals(record) {
   record.bloodPressure = String(record.bloodPressure || "").trim().slice(0, 20);
   for (const [field, label, min, max] of [["pulse", "Pulse", 0, 300], ["temperatureC", "Temperature", 20, 50], ["weightKg", "Weight", 0, 500]]) {
@@ -194,6 +202,8 @@ function createServer({ store, mongo, mailer, updater }) {
   const clinic = { name: "SUWASIRI", subtitle: "AYURWEDIK TREATMENT CENTER", tagline: "Natural healing for a healthier tomorrow", phones: ["071 054 4521", "076 667 7779"], currency: "LKR" };
   const emailVerificationCodes = new Map();
   const emailVerificationLimits = new Map();
+  const phoneVerificationCodes = new Map();
+  const phoneVerificationLimits = new Map();
 
   async function audit(draft, user, action, entity, entityId, detail = "") {
     draft.auditLog.push({ id: randomUUID(), actorId: user?.id || "system", actor: user?.name || "System", action, entity, entityId, detail: String(detail).slice(0, 400), createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
@@ -218,7 +228,7 @@ function createServer({ store, mongo, mailer, updater }) {
       if (String(input.password || "").length < 10) throw new Error("Set a password with at least 10 characters.");
       record.passwordHash = hashPassword(input.password); record.active = input.active !== false;
     } else if (collection === "patients") {
-      record.name = String(input.name || "").trim(); record.phone = String(input.phone || "").trim(); record.email = String(input.email || "").trim().toLowerCase(); record.emailVerified = false; record.emailVerifiedAt = null; record.residency = input.residency === "foreign" ? "foreign" : "local"; record.consentStatus = ["signed", "declined"].includes(input.consentStatus) ? input.consentStatus : "unknown";
+      record.name = String(input.name || "").trim(); record.phone = String(input.phone || "").trim(); record.phoneVerified = false; record.phoneVerifiedAt = null; record.email = String(input.email || "").trim().toLowerCase(); record.emailVerified = false; record.emailVerifiedAt = null; record.residency = input.residency === "foreign" ? "foreign" : "local"; record.consentStatus = ["signed", "declined"].includes(input.consentStatus) ? input.consentStatus : "unknown";
       if (!record.name) throw new Error("Patient name is required.");
       if (record.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(record.email)) throw new Error("Enter a valid email address or leave the field blank.");
       normalizePatientSafety(record);
@@ -278,6 +288,7 @@ function createServer({ store, mongo, mailer, updater }) {
       if (!record) throw Object.assign(new Error("Record not found."), { status: 404 });
       if (collection === "prescriptions" && record.status !== "issued") throw Object.assign(new Error("A dispensed or cancelled prescription is locked."), { status: 405 });
       const oldPatientEmail = collection === "patients" ? String(record.email || "").trim().toLowerCase() : "";
+      const oldPatientPhone = collection === "patients" ? String(record.phone || "").trim() : "";
       const oldAppointmentStatus = collection === "appointments" ? record.status : "";
       const oldTreatmentPlanId = collection === "appointments" ? record.treatmentPlanId || "" : "";
       for (const field of allowedFields) if (input[field] !== undefined) record[field] = input[field];
@@ -291,9 +302,11 @@ function createServer({ store, mongo, mailer, updater }) {
       }
       if (collection === "patients" && !String(record.name || "").trim()) throw new Error("Patient name is required.");
       if (collection === "patients") {
+        record.phone = String(record.phone || "").trim();
+        if (record.phone !== oldPatientPhone) { record.phoneVerified = false; record.phoneVerifiedAt = null; phoneVerificationCodes.delete(id); phoneVerificationLimits.delete(id); }
         record.email = String(record.email || "").trim().toLowerCase();
         if (record.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(record.email)) throw new Error("Enter a valid email address or leave the field blank.");
-        if (record.email !== oldPatientEmail) { record.emailVerified = false; record.emailVerifiedAt = null; emailVerificationCodes.delete(id); }
+        if (record.email !== oldPatientEmail) { record.emailVerified = false; record.emailVerifiedAt = null; emailVerificationCodes.delete(id); emailVerificationLimits.delete(id); }
         normalizePatientSafety(record);
       }
       if (collection === "doctors") record.consultationFee = price(record.consultationFee, "Doctor fee");
@@ -526,6 +539,48 @@ function createServer({ store, mongo, mailer, updater }) {
         });
         return json(res, 200, { sent: true, email: patient.email });
       }
+      if (req.method === "POST" && route[0] === "api" && route[1] === "patients" && route[3] === "phone-verification" && route.length === 4) {
+        requireRole(user, "patients", true);
+        const patientId = route[2]; const patient = store.get("patients").find((row) => row.id === patientId && !row.deletedAt);
+        if (!patient) throw Object.assign(new Error("Patient not found."), { status: 404 });
+        const phone = normalizeVerificationPhone(patient.phone);
+        if (!phone) throw new Error("Enter a valid mobile number with its country code if it is outside Sri Lanka.");
+        const now = Date.now(); const previous = phoneVerificationCodes.get(patientId);
+        if (previous && previous.sentAt > now - 60_000) throw Object.assign(new Error("Wait one minute before preparing another WhatsApp code."), { status: 429 });
+        let limit = phoneVerificationLimits.get(patientId);
+        if (!limit || limit.resetAt < now) limit = { count: 0, resetAt: now + 60 * 60_000 };
+        if (limit.count >= 5) throw Object.assign(new Error("This patient has reached the verification message limit. Try again later."), { status: 429 });
+        const code = String(randomInt(100000, 1000000)); const salt = randomBytes(16).toString("hex");
+        const message = `Suwasiri Ayurveda Center phone verification code: ${code}. It expires in 10 minutes. Please tell this code to the clinic staff member helping you.`;
+        const whatsappUrl = `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
+        phoneVerificationLimits.set(patientId, { ...limit, count: limit.count + 1 });
+        phoneVerificationCodes.set(patientId, { phone: patient.phone, salt, hash: createHash("sha256").update(`${salt}:${code}`).digest(), sentAt: now, expiresAt: now + 10 * 60_000, attempts: 0 });
+        await store.transaction(async (draft) => audit(draft, user, "phone verification prepared", "patient", patientId, `WhatsApp to ${patient.phone}`));
+        return json(res, 200, { prepared: true, phone: patient.phone, whatsappUrl, expiresInMinutes: 10 });
+      }
+      if (req.method === "POST" && route[0] === "api" && route[1] === "patients" && route[3] === "phone-verification" && route[4] === "confirm" && route.length === 5) {
+        requireRole(user, "patients", true);
+        const patientId = route[2]; const patient = store.get("patients").find((row) => row.id === patientId && !row.deletedAt);
+        if (!patient) throw Object.assign(new Error("Patient not found."), { status: 404 });
+        const pending = phoneVerificationCodes.get(patientId);
+        if (!pending || pending.expiresAt < Date.now() || pending.phone !== patient.phone) { phoneVerificationCodes.delete(patientId); throw new Error("That verification code expired. Prepare a new WhatsApp code and try again."); }
+        const input = await bodyJson(req); const code = String(input.code || "").trim();
+        if (!/^\d{6}$/.test(code)) throw new Error("Enter the six-digit code from the patient’s WhatsApp message.");
+        pending.attempts += 1;
+        const actual = createHash("sha256").update(`${pending.salt}:${code}`).digest();
+        if (pending.attempts > 5 || !timingSafeEqual(actual, pending.hash)) {
+          if (pending.attempts >= 5) phoneVerificationCodes.delete(patientId);
+          throw new Error(pending.attempts >= 5 ? "Too many incorrect codes. Prepare a new WhatsApp code." : "That code does not match. Check the message and try again.");
+        }
+        phoneVerificationCodes.delete(patientId); let verified;
+        await store.transaction(async (draft) => {
+          verified = draft.patients.find((row) => row.id === patientId && !row.deletedAt);
+          if (!verified || verified.phone !== pending.phone) throw new Error("The patient phone number changed. Prepare a new WhatsApp code.");
+          verified.phoneVerified = true; verified.phoneVerifiedAt = new Date().toISOString(); verified.updatedAt = verified.phoneVerifiedAt;
+          await audit(draft, user, "phone verified", "patient", patientId, patient.phone);
+        });
+        return json(res, 200, { verified: true, patient: verified });
+      }
       if (req.method === "POST" && route[0] === "api" && route[1] === "patients" && route[3] === "email-verification" && route.length === 4) {
         requireRole(user, "patients", true);
         const patientId = route[2]; const patient = store.get("patients").find((row) => row.id === patientId);
@@ -536,9 +591,9 @@ function createServer({ store, mongo, mailer, updater }) {
         let limit = emailVerificationLimits.get(patientId);
         if (!limit || limit.resetAt < now) { limit = { count: 0, resetAt: now + 60 * 60_000 }; emailVerificationLimits.set(patientId, limit); }
         if (limit.count >= 5) throw Object.assign(new Error("This patient has reached the verification email limit. Try again later."), { status: 429 });
-        limit.count += 1;
         const code = String(randomInt(100000, 1000000)); const salt = randomBytes(16).toString("hex");
         await mailer.send({ to: patient.email, subject: `Verify email for ${clinic.name}`, text: `Your Suwasiri Ayurveda Center email verification code is ${code}. It expires in 10 minutes. Please share this code with the clinic staff member who is helping you.`, html: `<div style="font-family:Arial,sans-serif;color:#1b2b20"><h2>${html(clinic.name)} email check</h2><p>Hello ${html(patient.name)},</p><p>Your email verification code is:</p><p style="font-size:28px;font-weight:bold;letter-spacing:8px;color:#173c23">${code}</p><p>This code expires in 10 minutes. Please share it with the clinic staff member who is helping you.</p></div>` });
+        emailVerificationLimits.set(patientId, { ...limit, count: limit.count + 1 });
         emailVerificationCodes.set(patientId, { email: patient.email, salt, hash: createHash("sha256").update(`${salt}:${code}`).digest(), sentAt: now, expiresAt: now + 10 * 60_000, attempts: 0 });
         return json(res, 200, { sent: true, email: patient.email, expiresInMinutes: 10 });
       }

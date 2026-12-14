@@ -13,13 +13,13 @@ npm install
 npm run dist
 ```
 
-The installer is written to `release/Suwasiri-Ayurveda-Setup-1.4.1.exe`. Use the installer to add the app and its desktop shortcut. `npm run dist:portable` creates a portable executable instead.
+The installer is written to `release/Suwasiri-Ayurveda-Setup-1.4.2.exe`. Use the installer to add the app and its desktop shortcut. `npm run dist:portable` creates a portable executable instead.
 
 ## Upgrade the installed app
 
-Version 1.4.1 fixes the public GitHub Releases update source. The app keeps its clinic data in the Windows user-data folder, outside the installation folder, so applying a later release preserves that data. Existing medicine balances become opening lots with unknown expiry; those quantities are held from dispensing until the pharmacy verifies the actual lots and expiry dates.
+Version 1.4.2 improves invoice PDF saving and patient contact verification. PDFs save through a Windows file dialog before WhatsApp opens; the saved file is shown so staff can attach it. The app keeps clinic data in the Windows user-data folder, outside the installation folder, so updates preserve it.
 
-The public update feed is the GitHub Releases page for `sathsarakanishka/suwasiri-updates`. The installer checks it automatically when the app opens. Under **Data & backups → Software updates**, an administrator or doctor can use that public repository URL or set another HTTPS feed. Staff can choose **Download update**, then **Restart & install** when the download finishes. Older installations that use the generic updater should enter `https://github.com/sathsarakanishka/suwasiri-updates/releases/latest/download/` as the feed URL once, then check and install 1.4.1; later versions understand the repository URL directly.
+The public update feed is the GitHub Releases page for `sathsarakanishka/suwasiri-updates`. The installer checks it automatically when the app opens. Under **Data & backups → Software updates**, an administrator or doctor can use that public repository URL or set another HTTPS feed. Staff can choose **Download update**, then **Restart & install** when the download finishes. Older installations that use the generic updater should enter `https://github.com/sathsarakanishka/suwasiri-updates/releases/latest/download/` as the feed URL once, then check and install 1.4.2; later versions understand the repository URL directly.
 
 To publish a release, update the version in `package.json` and `package-lock.json`, commit and push, then push a matching `v<version>` tag. The GitHub Actions workflow builds the Windows installer and publishes the installer, blockmap and `latest.yml` to a public GitHub Release. The installer is unsigned; a Windows code-signing certificate is recommended for publisher verification.
 
@@ -31,12 +31,12 @@ To publish a release, update the version in `package.json` and `package-lock.jso
 4. Add medicines and receive their starting stock under **Pharmacy & stock**.
 5. Register a patient, book appointments if needed, then create bills. Bills take a doctor fee, treatment prices, and medicine quantities/prices. Foreign patient treatment prices use twice the local price. Medicine quantities are checked and deducted when a bill is issued.
 
-## Verify patient email and email a bill
+## Patient contact verification and bills
 
 1. In **Data & backups → Email delivery & verification**, enter the clinic's SMTP host, port, sender address and provider credentials, then choose **Save & test SMTP**. SMTP passwords are encrypted using Windows secure storage. A Gmail account generally needs an app password; for other providers, use the SMTP details from the clinic's email administrator.
-2. Email is optional. When an address is entered during registration or changed later, the app automatically tries to email a six-digit verification code. Ask the patient to read the code to the staff member and confirm it in the app. Codes expire after 10 minutes, allow up to five attempts, and are rate-limited. Patients without email can still be registered and billed.
+2. Email and phone are optional; registration never waits on verification. If SMTP is available, entering a new email sends a six-digit code. The code confirms automatically when six digits are entered and expires after 10 minutes. If email delivery is unavailable and a phone number is recorded, the app can prepare a WhatsApp code message instead. Staff press **Send** in WhatsApp and enter the code the patient reports. This WhatsApp verification uses the clinic’s logged-in WhatsApp and does not require an SMS gateway.
 3. Open **Bills & payments** and choose **Email bill**. The patient receives an itemized email with the bill as a PDF attachment. The app records the recipient and send time. Editing the patient's email address clears its verified status.
-4. Choose **Download PDF** to save an invoice. **WhatsApp bill** downloads the PDF and opens a prefilled WhatsApp chat; staff attach the downloaded PDF and press **Send**.
+4. Choose **Download PDF** to save an invoice through the Windows save dialog. **WhatsApp bill** saves the PDF first, opens the chat, and shows the file in File Explorer. Staff attach the file in WhatsApp, then press **Send**; WhatsApp’s chat-link feature cannot attach files automatically.
 
 Email delivery requires an internet connection and working SMTP access. The feature does not send messages until the clinic configures SMTP.
 
@@ -70,7 +70,7 @@ When a MongoDB connection returns after an outage, the app reconnects and syncs 
 - Medicine batches/lots with supplier, cost, expiry tracking, FEFO stock use, expiry warnings, low usable-stock indicators, stock write-offs and ledger entries. Older stock is migrated into an opening balance lot during upgrade.
 - Itemised invoices with consultation, treatment, medicine, discounts, partial payments, refunds, balances, payment history, voiding and print/email receipts.
 - Staff account creation, role access, password changes, deactivation and activity log.
-- Optional patient email verification by expiring code, SMTP delivery settings and emailed invoice PDF receipts; invoice PDF download and WhatsApp handoff.
+- Optional patient email code or phone verification through a prepared WhatsApp code, SMTP delivery settings, and emailed invoice PDF receipts; invoice PDFs save with a Windows file dialog before WhatsApp handoff.
 - Date-range financial reports with payment method/staff, treatment and medicine totals, refunds and CSV export; administrator/doctor audit log.
 - Encrypted local data, automatic daily backups, manual export/restore and optional MongoDB mirrors.
 

@@ -163,7 +163,7 @@ function table(headers, rows, emptyTitle = "No records yet", emptyNote = "Add a 
 
 function renderPatients() {
   const action = state.user.role !== "pharmacist" ? `<button class="primary" data-action="new-patient">＋ &nbsp;Register patient</button>` : "";
-  const rows = active("patients").filter((p) => matchesSearch([p.patientNo, p.name, p.phone, p.email, p.allergies, p.medicalConditions])).map((p) => `<tr data-record-row><td><strong>${esc(p.patientNo)}</strong></td><td><strong>${esc(p.name)}</strong></td><td>${esc(p.phone || "—")}</td><td>${esc(p.email || "—")}<div class="row-sub">${p.emailVerified ? badge("Verified") : p.email ? badge("Not verified", "amber") : ""}</div></td><td>${[p.allergies ? `Allergies: ${p.allergies}` : "", p.medicalConditions ? `Conditions: ${p.medicalConditions}` : "", p.currentMedications ? `Current medicines: ${p.currentMedications}` : ""].filter(Boolean).map((item) => `<div class="row-sub" style="color:#9a4d36">${esc(item)}</div>`).join("") || "—"}</td><td>${badge(p.consentStatus || "unknown", p.consentStatus === "declined" ? "red" : p.consentStatus === "signed" ? "" : "amber")}</td><td>${badge(p.residency === "foreign" ? "Foreign" : "Local", p.residency === "foreign" ? "amber" : "")}</td><td>${isoDate(p.createdAt)}</td><td><div class="table-actions"><button class="icon-btn" data-action="patient-chart" data-id="${p.id}">Chart</button>${state.user.role !== "pharmacist" ? `<button class="icon-btn" data-action="edit-patient" data-id="${p.id}">Edit</button>${p.email ? `<button class="icon-btn" data-action="verify-patient-email" data-id="${p.id}">${p.emailVerified ? "Reverify" : "Verify email"}</button>` : ""}<button class="icon-btn red" data-action="archive" data-collection="patients" data-id="${p.id}">Archive</button>` : ""}</div></td></tr>`).join("");
+  const rows = active("patients").filter((p) => matchesSearch([p.patientNo, p.name, p.phone, p.email, p.allergies, p.medicalConditions])).map((p) => `<tr data-record-row><td><strong>${esc(p.patientNo)}</strong></td><td><strong>${esc(p.name)}</strong></td><td>${esc(p.phone || "—")}<div class="row-sub">${p.phoneVerified ? badge("Verified") : p.phone ? badge("Not verified", "amber") : ""}</div></td><td>${esc(p.email || "—")}<div class="row-sub">${p.emailVerified ? badge("Verified") : p.email ? badge("Not verified", "amber") : ""}</div></td><td>${[p.allergies ? `Allergies: ${p.allergies}` : "", p.medicalConditions ? `Conditions: ${p.medicalConditions}` : "", p.currentMedications ? `Current medicines: ${p.currentMedications}` : ""].filter(Boolean).map((item) => `<div class="row-sub" style="color:#9a4d36">${esc(item)}</div>`).join("") || "—"}</td><td>${badge(p.consentStatus || "unknown", p.consentStatus === "declined" ? "red" : p.consentStatus === "signed" ? "" : "amber")}</td><td>${badge(p.residency === "foreign" ? "Foreign" : "Local", p.residency === "foreign" ? "amber" : "")}</td><td>${isoDate(p.createdAt)}</td><td><div class="table-actions"><button class="icon-btn" data-action="patient-chart" data-id="${p.id}">Chart</button>${state.user.role !== "pharmacist" ? `<button class="icon-btn" data-action="edit-patient" data-id="${p.id}">Edit</button>${p.email ? `<button class="icon-btn" data-action="verify-patient-email" data-id="${p.id}">${p.emailVerified ? "Reverify" : "Verify email"}</button>` : ""}${p.phone && !p.phoneVerified ? `<button class="icon-btn" data-action="verify-patient-phone" data-id="${p.id}">Verify phone</button>` : ""}<button class="icon-btn red" data-action="archive" data-collection="patients" data-id="${p.id}">Archive</button>` : ""}</div></td></tr>`).join("");
   return `${heading(action)}${table(["Patient no.", "Patient", "Phone", "Email & status", "Medical alerts", "Consent", "Rate", "Registered", ""], rows, "No patients registered", "Register the first patient profile.")}`;
 }
 
@@ -296,7 +296,7 @@ async function loadEmailSettings() {
   const mount = document.getElementById("emailSettingsContent"); if (!mount) return;
   try {
     const settings = await api("/api/settings/email");
-    mount.innerHTML = `<div class="info-box" style="margin-bottom:14px">Patient email is optional. When provided, a one-time code is sent for verification; only verified addresses can receive emailed bills. Patients without email can still be registered and billed, and invoices can be printed, downloaded or shared through WhatsApp. SMTP settings are encrypted with Windows secure storage. Example: Gmail uses smtp.gmail.com with an app password; many business mailboxes use their provider’s SMTP host.</div><div class="form-grid">${field("host", "SMTP server host", settings.host || "", "text", { required: true, placeholder: "smtp.example.com" })}${field("port", "SMTP port", settings.port || 587, "number", { min: 1, required: true })}${field("username", "SMTP username", settings.username || "", "text", { placeholder: "Email account or SMTP user" })}${field("password", "SMTP password / app password", "", "password", { placeholder: settings.hasPassword ? "Saved · leave blank to keep current" : "SMTP password" })}${field("fromEmail", "Sender email address", settings.fromEmail || "", "email", { required: true, placeholder: "clinic@example.com" })}${field("fromName", "Sender name", settings.fromName || "Suwasiri Ayurveda Center")}</div><div class="field"><label class="check-row"><input id="smtpSecure" type="checkbox" ${settings.secure ? "checked" : ""}> Use implicit TLS (usually port 465; leave off for STARTTLS on port 587)</label></div><div class="inline-fields"><button class="primary" type="button" data-action="save-email">Save &amp; test SMTP</button><span>${settings.configured ? badge(settings.lastError ? "Check failed" : "Configured", settings.lastError ? "amber" : "") : badge("Not configured", "gray")}</span></div>${settings.lastError ? `<div class="form-error show" style="margin-top:12px">${esc(settings.lastError)}</div>` : ""}`;
+    mount.innerHTML = `<div class="info-box" style="margin-bottom:14px">Patient email and phone are optional. Verified email is required only for emailing bills. Email uses a six-digit code; phone verification prepares a WhatsApp code for staff to send, so no SMS account is needed. Registration is never blocked by verification. SMTP settings are encrypted with Windows secure storage. Example: Gmail uses smtp.gmail.com with an app password; many business mailboxes use their provider’s SMTP host.</div><div class="form-grid">${field("host", "SMTP server host", settings.host || "", "text", { required: true, placeholder: "smtp.example.com" })}${field("port", "SMTP port", settings.port || 587, "number", { min: 1, required: true })}${field("username", "SMTP username", settings.username || "", "text", { placeholder: "Email account or SMTP user" })}${field("password", "SMTP password / app password", "", "password", { placeholder: settings.hasPassword ? "Saved · leave blank to keep current" : "SMTP password" })}${field("fromEmail", "Sender email address", settings.fromEmail || "", "email", { required: true, placeholder: "clinic@example.com" })}${field("fromName", "Sender name", settings.fromName || "Suwasiri Ayurveda Center")}</div><div class="field"><label class="check-row"><input id="smtpSecure" type="checkbox" ${settings.secure ? "checked" : ""}> Use implicit TLS (usually port 465; leave off for STARTTLS on port 587)</label></div><div class="inline-fields"><button class="primary" type="button" data-action="save-email">Save &amp; test SMTP</button><span>${settings.configured ? badge(settings.lastError ? "Check failed" : "Configured", settings.lastError ? "amber" : "") : badge("Not configured", "gray")}</span></div>${settings.lastError ? `<div class="form-error show" style="margin-top:12px">${esc(settings.lastError)}</div>` : ""}`;
   } catch (error) { mount.innerHTML = `<div class="info-box">${esc(error.message)}</div>`; }
 }
 
@@ -338,8 +338,8 @@ function modalForm(form, itemId, contents, wide = false) {
 
 function openPatient(id = "") {
   const row = id ? byId("patients", id) : {};
-  const content = [field("name", "Full name", row.name || "", "text", { required: true, wide: true }), field("phone", "Phone", row.phone || "", "tel", { placeholder: "Mobile number" }), field("email", "Email (optional)", row.email || "", "email"), field("gender", "Gender", row.gender || "", "text", { select: [["", "Not specified"], ["female", "Female"], ["male", "Male"], ["other", "Other"]] }), field("dateOfBirth", "Date of birth", row.dateOfBirth || "", "date"), field("residency", "Treatment rate", row.residency || "local", "text", { select: [["local", "Local resident"], ["foreign", "Foreign visitor · double rate"]] }), field("address", "Address", row.address || "", "text", { wide: true }), field("emergencyContact", "Emergency contact", row.emergencyContact || "", "tel"), field("allergies", "Allergies (enter ‘None known’ if confirmed)", row.allergies || "", "text", { wide: true }), field("medicalConditions", "Important medical conditions", row.medicalConditions || "", "text", { wide: true }), field("currentMedications", "Current medicines / supplements", row.currentMedications || "", "text", { wide: true }), field("consentStatus", "Treatment consent", row.consentStatus || "unknown", "text", { select: [["unknown", "Not recorded"], ["signed", "Consent obtained"], ["declined", "Declined"]] }), field("notes", "Administrative notes", row.notes || "", "text", { wide: true })].join("");
-  showModal(id ? "Edit patient" : "Register patient", modalForm("patients", id, content));
+  const content = [field("name", "Full name", row.name || "", "text", { required: true, wide: true }), field("phone", "Phone", row.phone || "", "tel", { placeholder: "Mobile number, e.g. 0712345678" }), field("email", "Email (optional)", row.email || "", "email"), field("gender", "Gender", row.gender || "", "text", { select: [["", "Not specified"], ["female", "Female"], ["male", "Male"], ["other", "Other"]] }), field("dateOfBirth", "Date of birth", row.dateOfBirth || "", "date"), field("residency", "Treatment rate", row.residency || "local", "text", { select: [["local", "Local resident"], ["foreign", "Foreign visitor · double rate"]] }), field("address", "Address", row.address || "", "text", { wide: true }), field("emergencyContact", "Emergency contact", row.emergencyContact || "", "tel"), field("allergies", "Allergies (enter ‘None known’ if confirmed)", row.allergies || "", "text", { wide: true }), field("medicalConditions", "Important medical conditions", row.medicalConditions || "", "text", { wide: true }), field("currentMedications", "Current medicines / supplements", row.currentMedications || "", "text", { wide: true }), field("consentStatus", "Treatment consent", row.consentStatus || "unknown", "text", { select: [["unknown", "Not recorded"], ["signed", "Consent obtained"], ["declined", "Declined"]] }), field("notes", "Administrative notes", row.notes || "", "text", { wide: true })].join("");
+  showModal(id ? "Edit patient" : "Register patient", `<div class="info-box" style="margin-bottom:12px;font-size:11px">Email and phone are optional. Registration is never blocked by verification. Email uses a code; phone verification prepares a WhatsApp message for staff to send.</div>${modalForm("patients", id, content)}`);
 }
 
 function openAppointment(id = "", planId = "", patientId = "") {
@@ -471,10 +471,19 @@ function invoicePrint(invoice) {
 
 async function downloadInvoicePdf(id) {
   const response = await api(`/api/invoices/${encodeURIComponent(id)}/pdf`);
-  const url = URL.createObjectURL(await response.blob());
+  if (!response.headers.get("content-type")?.toLowerCase().includes("application/pdf")) throw new Error("The invoice service did not return a PDF. Please try again or print the invoice.");
+  const blob = await response.blob();
+  if (!blob.size) throw new Error("The invoice PDF is empty. Please try again.");
   const invoice = byId("invoices", id);
-  const link = document.createElement("a"); link.href = url; link.download = `${invoice?.invoiceNo || "invoice"}.pdf`; document.body.append(link); link.click(); link.remove();
+  const fileName = `${invoice?.invoiceNo || "invoice"}.pdf`;
+  if (window.suwasiriDesktop?.saveInvoicePdf) {
+    const result = await window.suwasiriDesktop.saveInvoicePdf(fileName, await blob.arrayBuffer());
+    return result.canceled ? null : { fileName, filePath: result.filePath };
+  }
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a"); link.href = url; link.download = fileName; document.body.append(link); link.click(); link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  return { fileName, filePath: "" };
 }
 
 function whatsappPhone(phone = "") {
@@ -486,8 +495,19 @@ function whatsappPhone(phone = "") {
   return digits;
 }
 
-function showEmailVerification(id, email) {
-  showModal("Verify patient email", `<p style="font-size:12px;color:#647263;line-height:1.6">A six-digit code was sent to <strong>${esc(email)}</strong>. Ask the patient to read it to you, then enter it below. The code expires in 10 minutes. Email verification is only needed to send bills by email.</p><form data-form="verify-email" data-id="${esc(id)}"><div class="field"><label>Six-digit code</label><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required autofocus></div><div class="form-error" id="modalError"></div><div class="modal-foot"><button type="button" class="secondary" data-action="close-modal">Later</button><button class="primary" type="submit">Confirm email</button></div></form>`);
+function showEmailVerification(id, email, phone = "") {
+  showModal("Verify patient email", `<div class="info-box" style="margin-bottom:12px">Registration is complete. This optional check lets the clinic email bills to this address.</div><p style="font-size:12px;color:#647263;line-height:1.6">Enter the six-digit code sent to <strong>${esc(email)}</strong>. The patient can read it to you or type it here. It expires in 10 minutes.</p><form data-form="verify-email" data-id="${esc(id)}"><div class="field"><label>Six-digit code</label><input name="code" data-auto-verify inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required autofocus></div><div class="form-error" id="modalError"></div><div class="modal-foot"><button type="button" class="secondary" data-action="close-modal">Verify later</button>${phone ? `<button type="button" class="secondary" data-action="verify-patient-phone" data-id="${esc(id)}">Use WhatsApp instead</button>` : ""}<button type="button" class="secondary" data-action="resend-patient-email" data-id="${esc(id)}">Resend code</button><button class="primary" type="submit">Verify email</button></div></form>`);
+}
+
+function showPhoneVerification(id, phone, whatsappUrl) {
+  showModal("Verify patient phone", `<div class="info-box" style="margin-bottom:12px">Registration is complete. WhatsApp opened with a one-time code for <strong>${esc(phone)}</strong>. Press Send in WhatsApp, then ask the patient to tell you the code.</div><p style="font-size:12px;color:#647263;line-height:1.6">Enter the six-digit code after the patient receives it. The code expires in 10 minutes. Phone verification is optional.</p><form data-form="verify-phone" data-id="${esc(id)}"><div class="field"><label>Six-digit code</label><input name="code" data-auto-verify inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required autofocus></div><div class="form-error" id="modalError"></div><div class="modal-foot"><button type="button" class="secondary" data-action="close-modal">Verify later</button><button type="button" class="secondary" data-action="resend-patient-phone" data-id="${esc(id)}">Send a new code</button><button type="button" class="secondary" data-action="open-verification-whatsapp" data-url="${esc(whatsappUrl)}">Open WhatsApp again</button><button class="primary" type="submit">Verify phone</button></div></form>`);
+}
+
+async function startPhoneVerification(id) {
+  const result = await api(`/api/patients/${encodeURIComponent(id)}/phone-verification`, { method: "POST" });
+  window.open(result.whatsappUrl, "_blank", "noopener,noreferrer");
+  showPhoneVerification(id, result.phone, result.whatsappUrl);
+  return result;
 }
 
 function viewInvoice(id) {
@@ -496,7 +516,7 @@ function viewInvoice(id) {
   const rows = [{ name: "Doctor consultation", quantity: 1, unitPrice: inv.doctorFee, lineTotal: inv.doctorFee }, ...inv.services, ...inv.medicines].filter((row) => row.lineTotal > 0);
   const emails = (inv.emailDeliveries || []).map((item) => `<div class="bill-total-line"><span>Email sent to ${esc(item.recipient)} · ${isoDateTime(item.sentAt)} · ${esc(item.sentBy)}</span><strong>${badge("Sent")}</strong></div>`).join("");
   const refunds = (inv.refunds || []).map((item) => `<div class="bill-total-line"><span>Refund · ${isoDateTime(item.at)} · ${esc(item.method)} · ${esc(item.refundedBy)}${item.reason ? ` · ${esc(item.reason)}` : ""}</span><strong>−${money(item.amount)}</strong></div>`).join("");
-  showModal(`Invoice · ${inv.invoiceNo}`, `<div class="invoice-head" style="border-bottom:1px solid var(--line);padding-bottom:13px"><div class="row-title">${esc(inv.patientName)} <span style="font-weight:400;color:#889485">· ${esc(inv.patientNo)}</span><div class="row-sub">${esc(inv.doctorName)} · ${isoDateTime(inv.createdAt)}</div><div class="row-sub">${patient?.email ? `${esc(patient.email)} · ${patient.emailVerified ? "verified" : "not verified"}` : "No patient email saved"}</div></div>${badge(inv.status, inv.status === "paid" ? "" : "amber")}</div><div class="table-wrap" style="margin-top:12px"><table class="data-table"><thead><tr><th>Description</th><th>Qty</th><th>Unit</th><th>Total</th></tr></thead><tbody>${rows.map((row) => { const directions = [row.dose, row.frequency, row.durationDays ? `${row.durationDays} days` : ""].filter(Boolean).join(" · "); return `<tr><td>${esc(row.name)}${directions ? `<div class="row-sub">${esc(directions)}</div>` : ""}</td><td>${row.quantity}</td><td>${money(row.unitPrice)}</td><td>${money(row.lineTotal)}</td></tr>`; }).join("")}</tbody></table></div><div class="bill-summary"><div class="bill-total-line"><span>Subtotal</span><strong>${money(inv.subtotal ?? inv.total)}</strong></div><div class="bill-total-line"><span>Discount</span><strong>${money(inv.discount || 0)}</strong></div><div class="bill-total-line total"><span>Total</span><span>${money(inv.total)}</span></div><div class="bill-total-line"><span>Paid</span><strong>${money(inv.paid)}</strong></div><div class="bill-total-line"><span>Balance</span><strong>${money(inv.balance)}</strong></div>${(inv.payments || []).map((p) => `<div class="bill-total-line"><span>${isoDateTime(p.at)} · ${esc(p.method)} · ${esc(p.receivedBy)}</span><strong>${money(p.amount)}</strong></div>`).join("")}${refunds}${emails}</div>${inv.status !== "void" ? `<div class="info-box" style="margin-top:12px">WhatsApp opens a prepared chat and downloads the PDF. Attach the downloaded file in WhatsApp, then press Send.</div>` : ""}<div class="modal-foot"><button class="secondary" data-action="close-modal">Close</button>${inv.balance > 0 && inv.status !== "void" ? `<button class="secondary" data-action="add-payment" data-id="${inv.id}">Receive payment</button>` : ""}${isFull() && inv.paid > 0 && inv.status !== "void" ? `<button class="secondary" data-action="refund-invoice" data-id="${inv.id}">Refund</button>` : ""}${canEmail ? `<button class="secondary" data-action="email-bill" data-id="${inv.id}">Email bill</button>` : ""}${inv.status !== "void" ? `<button class="secondary" data-action="download-invoice" data-id="${inv.id}">Download PDF</button>${patient?.phone ? `<button class="secondary" data-action="whatsapp-invoice" data-id="${inv.id}">WhatsApp bill</button>` : `<button class="secondary" disabled title="Add a patient phone number to enable WhatsApp">WhatsApp unavailable</button>`}` : ""}<button class="primary" data-action="print-invoice" data-id="${inv.id}">Print invoice</button></div>` , true);
+  showModal(`Invoice · ${inv.invoiceNo}`, `<div class="invoice-head" style="border-bottom:1px solid var(--line);padding-bottom:13px"><div class="row-title">${esc(inv.patientName)} <span style="font-weight:400;color:#889485">· ${esc(inv.patientNo)}</span><div class="row-sub">${esc(inv.doctorName)} · ${isoDateTime(inv.createdAt)}</div><div class="row-sub">${patient?.email ? `${esc(patient.email)} · ${patient.emailVerified ? "verified" : "not verified"}` : "No patient email saved"}</div></div>${badge(inv.status, inv.status === "paid" ? "" : "amber")}</div><div class="table-wrap" style="margin-top:12px"><table class="data-table"><thead><tr><th>Description</th><th>Qty</th><th>Unit</th><th>Total</th></tr></thead><tbody>${rows.map((row) => { const directions = [row.dose, row.frequency, row.durationDays ? `${row.durationDays} days` : ""].filter(Boolean).join(" · "); return `<tr><td>${esc(row.name)}${directions ? `<div class="row-sub">${esc(directions)}</div>` : ""}</td><td>${row.quantity}</td><td>${money(row.unitPrice)}</td><td>${money(row.lineTotal)}</td></tr>`; }).join("")}</tbody></table></div><div class="bill-summary"><div class="bill-total-line"><span>Subtotal</span><strong>${money(inv.subtotal ?? inv.total)}</strong></div><div class="bill-total-line"><span>Discount</span><strong>${money(inv.discount || 0)}</strong></div><div class="bill-total-line total"><span>Total</span><span>${money(inv.total)}</span></div><div class="bill-total-line"><span>Paid</span><strong>${money(inv.paid)}</strong></div><div class="bill-total-line"><span>Balance</span><strong>${money(inv.balance)}</strong></div>${(inv.payments || []).map((p) => `<div class="bill-total-line"><span>${isoDateTime(p.at)} · ${esc(p.method)} · ${esc(p.receivedBy)}</span><strong>${money(p.amount)}</strong></div>`).join("")}${refunds}${emails}</div>${inv.status !== "void" ? `<div class="info-box" style="margin-top:12px">The PDF is saved first and shown in File Explorer. Attach it to the WhatsApp chat before sending; WhatsApp chat links cannot attach files automatically.</div>` : ""}<div class="modal-foot"><button class="secondary" data-action="close-modal">Close</button>${inv.balance > 0 && inv.status !== "void" ? `<button class="secondary" data-action="add-payment" data-id="${inv.id}">Receive payment</button>` : ""}${isFull() && inv.paid > 0 && inv.status !== "void" ? `<button class="secondary" data-action="refund-invoice" data-id="${inv.id}">Refund</button>` : ""}${canEmail ? `<button class="secondary" data-action="email-bill" data-id="${inv.id}">Email bill</button>` : ""}${inv.status !== "void" ? `<button class="secondary" data-action="download-invoice" data-id="${inv.id}">Download PDF</button>${patient?.phone ? `<button class="secondary" data-action="whatsapp-invoice" data-id="${inv.id}">WhatsApp bill</button>` : `<button class="secondary" disabled title="Add a patient phone number to enable WhatsApp">WhatsApp unavailable</button>`}` : ""}<button class="primary" data-action="print-invoice" data-id="${inv.id}">Print invoice</button></div>` , true);
 }
 
 function fieldValue(form, name) { return form.elements.namedItem(name)?.value ?? ""; }
@@ -549,6 +569,10 @@ async function formSubmit(event) {
       const result = await api(`/api/patients/${encodeURIComponent(form.dataset.id)}/email-verification/confirm`, { method: "POST", body: { code: fieldValue(form, "code") } });
       await loadData(); closeModal(); updateView(); toast(`${result.patient.name} email verified.`); return;
     }
+    if (formType === "verify-phone") {
+      const result = await api(`/api/patients/${encodeURIComponent(form.dataset.id)}/phone-verification/confirm`, { method: "POST", body: { code: fieldValue(form, "code") } });
+      await loadData(); closeModal(); updateView(); toast(`${result.patient.name} phone verified.`); return;
+    }
     if (formType === "payment") {
       const result = await api("/api/invoices/payment", { method: "POST", body: { invoiceId: form.dataset.id, amount: fieldValue(form, "amount"), method: fieldValue(form, "method") } });
       await loadData(); closeModal(); updateView(); viewInvoice(result.invoice.id); toast("Payment recorded."); return;
@@ -566,18 +590,26 @@ async function formSubmit(event) {
       payload.items = [...form.querySelectorAll("[data-prescription-item]")].map((line) => ({ medicineId: line.querySelector('[name="medicineId"]')?.value || "", dose: line.querySelector('[name="dose"]')?.value || "", route: line.querySelector('[name="route"]')?.value || "", frequency: line.querySelector('[name="frequency"]')?.value || "", durationDays: Number(line.querySelector('[name="durationDays"]')?.value || 0), quantity: Number(line.querySelector('[name="quantity"]')?.value || 0), instructions: line.querySelector('[name="instructions"]')?.value || "" })).filter((item) => item.medicineId);
     }
     const oldPatientEmail = formType === "patients" && id ? String(byId("patients", id)?.email || "").trim().toLowerCase() : "";
+    const oldPatientPhone = formType === "patients" && id ? String(byId("patients", id)?.phone || "").trim() : "";
     const saved = await api(`/api/data/${formType}${id ? `/${encodeURIComponent(id)}` : ""}`, { method: id ? "PUT" : "POST", body: payload });
     await loadData(); closeModal(); updateView();
     const patientNeedsVerification = formType === "patients" && payload.email && (!id || payload.email.trim().toLowerCase() !== oldPatientEmail);
     if (patientNeedsVerification) {
       try {
         const sent = await api(`/api/patients/${encodeURIComponent(saved.row.id)}/email-verification`, { method: "POST" });
-        showEmailVerification(saved.row.id, sent.email); toast("Patient saved. Verification code sent.");
+        showEmailVerification(saved.row.id, sent.email, saved.row.phone); toast("Patient saved. Email code sent.");
       } catch (error) {
-        showModal("Patient saved", `<p>The patient record was saved, but the verification email could not be sent.</p><p class="row-sub">${esc(error.message)} You can configure SMTP or retry from the patient list.</p><div class="modal-foot"><button class="secondary" data-action="close-modal">Close</button><button class="primary" data-action="verify-patient-email" data-id="${esc(saved.row.id)}">Retry email</button></div>`);
+        if (saved.row.phone) {
+          try { await startPhoneVerification(saved.row.id); toast("Email could not be sent. A WhatsApp verification message is ready."); return; }
+          catch (phoneError) { error = new Error(`${error.message} WhatsApp option: ${phoneError.message}`); }
+        }
+        showModal("Patient saved", `<div class="info-box">Registration is complete. Verification is optional and can be done later.</div><p class="row-sub" style="margin-top:10px">${esc(error.message)}</p><div class="modal-foot"><button class="secondary" data-action="close-modal">Close</button>${saved.row.phone ? `<button class="secondary" data-action="verify-patient-phone" data-id="${esc(saved.row.id)}">Verify by WhatsApp</button>` : ""}<button class="primary" data-action="verify-patient-email" data-id="${esc(saved.row.id)}">Retry email</button></div>`);
       }
-    } else toast(id ? "Changes saved." : "Record added.");
-  } catch (error) { const target = form.querySelector(".form-error") || document.getElementById("authError"); if (target) { target.textContent = error.message; target.classList.add("show"); } else toast(error.message, true); }
+    } else if (formType === "patients" && payload.phone && (!id || payload.phone.trim() !== oldPatientPhone) && !saved.row.phoneVerified) {
+      try { await startPhoneVerification(saved.row.id); toast("Patient saved. Send the WhatsApp code to verify the phone."); }
+      catch (error) { showModal("Patient saved", `<div class="info-box">Registration is complete. Phone verification is optional.</div><p class="row-sub" style="margin-top:10px">${esc(error.message)}</p><div class="modal-foot"><button class="secondary" data-action="close-modal">Later</button><button class="primary" data-action="verify-patient-phone" data-id="${esc(saved.row.id)}">Try WhatsApp verification</button></div>`); }
+    } else toast(id ? "Changes saved." : "Patient registered.");
+  } catch (error) { if (form.dataset.form?.startsWith("verify-")) form.dataset.autoVerifySubmitted = ""; const target = form.querySelector(".form-error") || document.getElementById("authError"); if (target) { target.textContent = error.message; target.classList.add("show"); } else toast(error.message, true); }
 }
 
 async function clickAction(event) {
@@ -593,7 +625,22 @@ async function clickAction(event) {
     if (action === "patient-chart") return viewPatientChart(id);
     if (action === "verify-patient-email") {
       const result = await api(`/api/patients/${encodeURIComponent(id)}/email-verification`, { method: "POST" });
-      showEmailVerification(id, result.email); return;
+      showEmailVerification(id, result.email, byId("patients", id)?.phone || ""); return;
+    }
+    if (action === "resend-patient-email") {
+      const result = await api(`/api/patients/${encodeURIComponent(id)}/email-verification`, { method: "POST" });
+      showEmailVerification(id, result.email, byId("patients", id)?.phone || ""); toast("A new verification code was sent."); return;
+    }
+    if (action === "verify-patient-phone") {
+      await startPhoneVerification(id); toast("WhatsApp opened. Send the code, then enter it here."); return;
+    }
+    if (action === "resend-patient-phone") {
+      await startPhoneVerification(id); toast("A new WhatsApp code is ready. Send it to the patient."); return;
+    }
+    if (action === "open-verification-whatsapp") {
+      const url = button.dataset.url || "";
+      if (!url.startsWith("https://wa.me/")) throw new Error("The WhatsApp verification link is invalid.");
+      window.open(url, "_blank", "noopener,noreferrer"); return;
     }
     if (action === "new-appointment") return openAppointment("", button.dataset.planId || "", button.dataset.patientId || "");
     if (action === "edit-appointment") return openAppointment(id);
@@ -628,15 +675,17 @@ async function clickAction(event) {
     if (action === "stock-writeoff") return openStock(id, "out", true);
     if (action === "view-invoice") return viewInvoice(id);
     if (action === "print-invoice") return invoicePrint(byId("invoices", id));
-    if (action === "download-invoice") { await downloadInvoicePdf(id); toast("Invoice PDF downloaded."); return; }
+    if (action === "download-invoice") { const saved = await downloadInvoicePdf(id); if (saved) toast(`Invoice PDF saved as ${saved.fileName}.`); else toast("PDF save cancelled."); return; }
     if (action === "whatsapp-invoice") {
       const invoice = byId("invoices", id); const patient = invoice && byId("patients", invoice.patientId); const number = whatsappPhone(patient?.phone);
       if (!invoice || !number) throw new Error("Add a valid patient phone number before opening WhatsApp.");
-      const text = `Hello ${patient.name}, your bill ${invoice.invoiceNo} from ${state.clinic?.name || "Suwasiri Ayurveda Center"} is ready. Total: ${money(invoice.total)}. Please see the attached PDF.`;
+      const text = `Hello ${patient.name}, your bill ${invoice.invoiceNo} from ${state.clinic?.name || "Suwasiri Ayurveda Center"} is ready. Total: ${money(invoice.total)}.`;
       const chatUrl = `https://wa.me/${number}?text=${encodeURIComponent(text)}`;
-      const pdfDownload = downloadInvoicePdf(id);
+      const saved = await downloadInvoicePdf(id);
+      if (!saved) { toast("PDF save cancelled. WhatsApp was not opened.", true); return; }
       window.open(chatUrl, "_blank", "noopener,noreferrer");
-      await pdfDownload; toast("PDF downloaded and WhatsApp opened. Attach the PDF in the chat, then press Send."); return;
+      if (saved.filePath && window.suwasiriDesktop?.revealInvoicePdf) await window.suwasiriDesktop.revealInvoicePdf(saved.filePath);
+      toast("PDF saved and WhatsApp opened. Attach the file before sending."); return;
     }
     if (action === "email-bill") {
       const invoice = byId("invoices", id); const patient = invoice && byId("patients", invoice.patientId);
@@ -716,6 +765,10 @@ document.addEventListener("change", (event) => {
 document.addEventListener("input", (event) => {
   if (event.target.matches("[data-search]")) { state.search = event.target.value; const position = event.target.selectionStart; updateView(); const next = document.querySelector("[data-search]"); next?.focus(); next?.setSelectionRange(position, position); }
   if (event.target.matches("[data-qty-service], [data-qty-medicine], #billPatient, #billForm [name=doctorId], #billForm [name=paidAmount], #billForm [name=discountAmount]")) lineSum();
+  if (event.target.matches("[data-auto-verify]") && event.target.value.length === 6) {
+    const form = event.target.form;
+    if (form && form.dataset.autoVerifySubmitted !== "true" && form.reportValidity()) { form.dataset.autoVerifySubmitted = "true"; form.requestSubmit(); }
+  }
 });
 document.addEventListener("keydown", (event) => { if (event.key === "Escape") closeModal(); });
 setInterval(async () => {
