@@ -6,6 +6,7 @@ class UpdateManager {
   constructor(userDataPath, packaged) {
     this.settingsPath = path.join(userDataPath, "updates.json");
     this.packaged = packaged;
+    this.defaultFeedUrl = "https://github.com/sathsarakanishka/suwasiri-updates";
     this.feedUrl = "";
     this.state = { phase: packaged ? "unconfigured" : "development", percent: 0, version: "", message: "" };
 
@@ -21,13 +22,16 @@ class UpdateManager {
   }
 
   async init() {
+    let hasSavedSettings = false;
     try {
       const saved = JSON.parse(await fs.readFile(this.settingsPath, "utf8"));
-      this.feedUrl = this.normalizeFeedUrl(saved.feedUrl || "");
-      if (this.feedUrl) this.configureFeed();
+      this.feedUrl = this.normalizeFeedUrl(saved.feedUrl ?? "");
+      hasSavedSettings = true;
     } catch (error) {
       if (error.code !== "ENOENT") console.warn("Could not load update settings:", error.message);
     }
+    if (!hasSavedSettings && this.packaged) this.feedUrl = this.normalizeFeedUrl(this.defaultFeedUrl);
+    if (this.feedUrl) this.configureFeed();
     if (this.packaged && this.feedUrl) this.state = { ...this.state, phase: "ready", message: "Update feed configured." };
     return this.status();
   }
@@ -38,10 +42,23 @@ class UpdateManager {
     let url;
     try { url = new URL(raw); } catch { throw new Error("Enter a valid HTTPS update feed URL."); }
     if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash) throw new Error("Update feeds must use a plain HTTPS URL without a username, password, query or fragment.");
+    if (url.hostname.toLowerCase() === "github.com") {
+      const parts = url.pathname.split("/").filter(Boolean);
+      if (parts.length === 2) {
+        const owner = parts[0]; const repo = parts[1].replace(/\.git$/i, "");
+        if (/^[A-Za-z0-9_.-]+$/.test(owner) && /^[A-Za-z0-9_.-]+$/.test(repo)) return `https://github.com/${owner}/${repo}`;
+      }
+    }
     return url.href.endsWith("/") ? url.href : `${url.href}/`;
   }
 
   configureFeed() {
+    const url = new URL(this.feedUrl);
+    const parts = url.pathname.split("/").filter(Boolean);
+    if (url.hostname.toLowerCase() === "github.com" && parts.length === 2) {
+      autoUpdater.setFeedURL({ provider: "github", owner: parts[0], repo: parts[1] });
+      return;
+    }
     autoUpdater.setFeedURL({ provider: "generic", url: this.feedUrl });
   }
 

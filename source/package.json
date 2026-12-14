@@ -7,7 +7,7 @@
   "private": true,
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win nsis --publish never",
+    "dist": "electron-builder --win nsis --publish onTag",
     "dist:portable": "electron-builder --win portable --publish never"
   },
   "dependencies": {
@@ -25,8 +25,10 @@
     "productName": "Suwasiri Ayurveda Center",
     "publish": [
       {
-        "provider": "generic",
-        "url": "https://updates.example.com/suwasiri/"
+        "provider": "github",
+        "owner": "sathsarakanishka",
+        "repo": "suwasiri-updates",
+        "releaseType": "release"
       }
     ],
     "asar": true,
