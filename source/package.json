@@ -1,0 +1,55 @@
+{
+  "name": "suwasiri-ayurveda-center",
+  "version": "1.4.0",
+  "author": "Sathsara Kanishka",
+  "description": "Local-first patient, treatment and billing system for Suwasiri Ayurwedik Treatment Center",
+  "main": "src/main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis --publish never",
+    "dist:portable": "electron-builder --win portable --publish never"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11",
+    "mongodb": "^6.12.0",
+    "nodemailer": "^10.6.6",
+    "pdfkit": "^0.21.0"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "lk.suwasiri.ayurveda",
+    "productName": "Suwasiri Ayurveda Center",
+    "publish": [
+      {
+        "provider": "generic",
+        "url": "https://updates.example.com/suwasiri/"
+      }
+    ],
+    "asar": true,
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "win": {
+      "verifyUpdateCodeSignature": false,
+      "target": [
+        "nsis"
+      ],
+      "artifactName": "Suwasiri-Ayurveda-Setup-${version}.${ext}",
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
+  }
+}
