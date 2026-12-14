@@ -13,13 +13,13 @@ npm install
 npm run dist
 ```
 
-The installer is written to `release/Suwasiri-Ayurveda-Setup-1.4.0.exe`. Use the installer to add the app and its desktop shortcut. `npm run dist:portable` creates a portable executable instead.
+The installer is written to `release/Suwasiri-Ayurveda-Setup-1.4.1.exe`. Use the installer to add the app and its desktop shortcut. `npm run dist:portable` creates a portable executable instead.
 
 ## Upgrade the installed app
 
-Version 1.2.0 added in-app updates. Earlier installs do not contain the updater, so install version 1.4.0 once using the installer above. The app keeps its clinic data in the Windows user-data folder, outside the installation folder, so applying a later release preserves that data. Existing medicine balances become opening lots with unknown expiry; those quantities are held from dispensing until the pharmacy verifies the actual lots and expiry dates.
+Version 1.4.1 fixes the public GitHub Releases update source. The app keeps its clinic data in the Windows user-data folder, outside the installation folder, so applying a later release preserves that data. Existing medicine balances become opening lots with unknown expiry; those quantities are held from dispensing until the pharmacy verifies the actual lots and expiry dates.
 
-The public update feed is the GitHub Releases page for `sathsarakanishka/suwasiri-updates`. The installer checks it automatically when the app opens. Under **Data & backups → Software updates**, an administrator or doctor can use that public repository URL or set another HTTPS feed. Staff can choose **Download update**, then **Restart & install** when the download finishes. Older 1.3.0 installations can use `https://github.com/sathsarakanishka/suwasiri-updates/releases/latest/download/` as the feed URL for the first upgrade.
+The public update feed is the GitHub Releases page for `sathsarakanishka/suwasiri-updates`. The installer checks it automatically when the app opens. Under **Data & backups → Software updates**, an administrator or doctor can use that public repository URL or set another HTTPS feed. Staff can choose **Download update**, then **Restart & install** when the download finishes. Older installations that use the generic updater should enter `https://github.com/sathsarakanishka/suwasiri-updates/releases/latest/download/` as the feed URL once, then check and install 1.4.1; later versions understand the repository URL directly.
 
 To publish a release, update the version in `package.json` and `package-lock.json`, commit and push, then push a matching `v<version>` tag. The GitHub Actions workflow builds the Windows installer and publishes the installer, blockmap and `latest.yml` to a public GitHub Release. The installer is unsigned; a Windows code-signing certificate is recommended for publisher verification.
 

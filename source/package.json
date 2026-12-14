@@ -1,6 +1,6 @@
 {
   "name": "suwasiri-ayurveda-center",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "author": "Sathsara Kanishka",
   "description": "Local-first patient, treatment and billing system for Suwasiri Ayurwedik Treatment Center",
   "main": "src/main.js",
