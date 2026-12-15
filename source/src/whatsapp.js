@@ -60,7 +60,15 @@ class WhatsAppDelivery {
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) {
-        const message = String(payload?.error?.message || `Meta returned HTTP ${response.status}.`).replace(/[\r\n\t]/g, " ").slice(0, 240);
+        const code = Number(payload?.error?.code || 0);
+        let message = String(payload?.error?.message || `Meta returned HTTP ${response.status}.`).replace(/[\r\n\t]/g, " ").slice(0, 240);
+        if (code === 133010) message = "Meta says the clinic’s WhatsApp sender number is not registered for Cloud API (error 133010). Open Data & backups → WhatsApp bill delivery and register the sender with its six-digit registration PIN. Check that the saved Phone Number ID belongs to the clinic’s sending number.";
+        else if (code === 133005) message = "Meta rejected the six-digit WhatsApp sender registration PIN (error 133005). Check the PIN set for this business number.";
+        else if (code === 133015) message = "Meta asked to wait before registering this WhatsApp number (error 133015). Wait a few minutes before retrying.";
+        else if (code === 133016) message = "Meta blocked another WhatsApp number registration attempt because there were too many recent attempts (error 133016). Stop retrying and follow the wait time shown in Meta.";
+        else if (code === 200) message = `${message} Check that the saved access token has the required WhatsApp permissions.`;
+        else if (code) message = `${message} (Meta error ${code})`;
+        this.lastError = message.slice(0, 500);
         throw new Error(message);
       }
       return payload;
@@ -81,6 +89,26 @@ class WhatsAppDelivery {
     } catch (error) {
       this.lastError = error.message.slice(0, 240);
       throw new Error(`WhatsApp connection check failed: ${this.lastError}`);
+    }
+  }
+
+  async register(pin) {
+    if (!this.config.phoneNumberId || !this.config.accessToken) throw new Error("Save the WhatsApp Phone Number ID and access token first.");
+    const registrationPin = String(pin || "").trim();
+    if (!/^\d{6}$/.test(registrationPin)) throw new Error("Enter a six-digit WhatsApp sender registration PIN.");
+    try {
+      const result = await this.request(`${encodeURIComponent(this.config.phoneNumberId)}/register`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messaging_product: "whatsapp", pin: registrationPin })
+      });
+      if (result.success !== true) throw new Error("Meta did not confirm registration of the WhatsApp sender number.");
+      this.lastError = "";
+      await this.verify();
+      return true;
+    } catch (error) {
+      this.lastError = String(error.message || error).slice(0, 500);
+      throw error;
     }
   }
 

@@ -500,6 +500,12 @@ function createServer({ store, mongo, mailer, whatsapp, updater }) {
         if (!staffFull(user.role)) return json(res, 403, { error: "Only an administrator or doctor can configure WhatsApp." });
         await whatsapp.save(await bodyJson(req)); await whatsapp.verify(); return json(res, 200, whatsapp.status());
       }
+      if (req.method === "POST" && url.pathname === "/api/settings/whatsapp/register") {
+        if (!staffFull(user.role)) return json(res, 403, { error: "Only an administrator or doctor can register the WhatsApp sender." });
+        const input = await bodyJson(req);
+        await whatsapp.register(input.pin);
+        return json(res, 200, { registered: true, status: whatsapp.status() });
+      }
       if (req.method === "GET" && url.pathname === "/api/settings/updates") {
         if (!staffFull(user.role)) return json(res, 403, { error: "Only an administrator or doctor can view update settings." });
         return json(res, 200, updater.status());
